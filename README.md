@@ -10,7 +10,7 @@ Don't edit the HTML by hand. The copy lives in the app repo, in `play-forward-io
 python3 build.py
 ```
 
-The build expects the app repo next to this one (`../play-forward-ios`). Use `--source PATH` if it's somewhere else. It uses only the Python standard library.
+The build expects the app repo next to this one (`../play-forward-ios`). It reads the copy from **`origin/develop`** in that repo, fetching first. It ignores whichever branch you have checked out, so a feature branch can't put old copy on the site. To build from somewhere else, use `--ref feature/some-branch` for a branch, or `--source PATH` for a folder of unsaved edits. It uses only the Python standard library.
 
 After every build it lists anything still to fill in. Those bits also show highlighted in yellow on the pages, so you can spot them. Before publishing, run:
 
@@ -71,4 +71,4 @@ The App Store listings and the app (`AppLinks.privacyPolicy`) link to these addr
 ## Images
 
 - `images/app-icon.png`, `apple-touch-icon.png`, `favicon.png`: resized from `play-forward-ios/design/app-icon/icon-1024.png`
-- `images/0*.jpg`: from `play-forward-ios/design/app-store-screenshots`, resized to 1100 px tall
+- `images/0*.jpg`: Home, SOS start and Journal, taken on the iPhone 17 Pro Max simulator with the **playforward Screenshots** scheme (`-PFDemoData`), light mode, and a clean status bar (see `play-forward-ios/docs/SCREENSHOTS.md`). Resized to 1100 px tall, JPEG quality 82. Retake them whenever the app's design changes.

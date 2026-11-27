@@ -6,7 +6,11 @@ HTML pages here, which are committed and served as they are (no build step on th
 
     python3 build.py                      # build, list anything still to fill in
     python3 build.py --check              # same, but fail if anything is left
-    python3 build.py --source PATH        # copy folder somewhere else
+    python3 build.py --ref feature/x      # copy from another branch of the app repo
+    python3 build.py --source PATH        # copy from a folder on disk instead (e.g. unsaved edits)
+
+By default the copy is read from origin/develop in the app repo (fetched first), not from
+whatever branch that repo has checked out, so a feature branch can't put old copy on the site.
 
 Names, email, date and the App Store link come from config.json. Anything else in [brackets]
 in the copy is shown highlighted on the page until it's resolved in the Markdown itself.
@@ -19,6 +23,7 @@ import html
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -42,35 +47,35 @@ LABELS = {
     "en": dict(home="Home", privacy="Privacy policy", support="Support", language="Language",
                skip="Skip to content", soon="Coming soon to the App Store",
                shots=["Home: 47 days alcohol-free, with money and calories saved",
-                      "SOS: slow breathing through a craving",
+                      "SOS: a calm first step when a craving hits, with helplines a tap away",
                       "Journal: moods, cravings and good days"]),
     "de": dict(home="Start", privacy="Datenschutz", support="Support", language="Sprache",
                skip="Zum Inhalt springen", soon="Bald im App Store",
                shots=["Start: 47 Tage alkoholfrei, mit gespartem Geld und Kalorien",
-                      "SOS: langsam atmen, wenn das Verlangen kommt",
+                      "SOS: ein ruhiger erster Schritt, wenn das Verlangen kommt",
                       "Tagebuch: Stimmungen, Verlangen und gute Tage"]),
     "es": dict(home="Inicio", privacy="Privacidad", support="Ayuda", language="Idioma",
                skip="Ir al contenido", soon="Muy pronto en el App Store",
                shots=["Inicio: 47 días sin alcohol, con el dinero y las calorías ahorrados",
-                      "SOS: respirar despacio durante un antojo",
+                      "SOS: un primer paso tranquilo cuando llega un antojo",
                       "Diario: estados de ánimo, antojos y días buenos"]),
     "fr": dict(home="Accueil", privacy="Confidentialité", support="Assistance", language="Langue",
                skip="Aller au contenu", soon="Bientôt sur l’App Store",
                shots=["Accueil : 47 jours sans alcool, avec l’argent et les calories économisés",
-                      "SOS : respirer lentement pendant une envie",
+                      "SOS : un premier pas apaisé quand une envie surgit",
                       "Journal : humeurs, envies et bons jours"]),
     "it": dict(home="Home", privacy="Privacy", support="Assistenza", language="Lingua",
                skip="Vai al contenuto", soon="Presto sull’App Store",
                shots=["Home: 47 giorni senza alcol, con soldi e calorie risparmiati",
-                      "SOS: respirare piano durante una voglia",
+                      "SOS: un primo passo calmo quando arriva una voglia",
                       "Diario: umore, voglie e giorni buoni"]),
     "pt-br": dict(home="Início", privacy="Privacidade", support="Suporte", language="Idioma",
                   skip="Ir para o conteúdo", soon="Em breve na App Store",
                   shots=["Início: 47 dias sem álcool, com dinheiro e calorias economizados",
-                         "SOS: respirar devagar durante uma vontade",
+                         "SOS: um primeiro passo calmo quando a vontade chega",
                          "Diário: humor, vontades e dias bons"]),
 }
-SHOTS = ["images/01-home.jpg", "images/03-sos-breathe.jpg", "images/06-journal.jpg"]
+SHOTS = ["images/01-home.jpg", "images/02-sos.jpg", "images/06-journal.jpg"]
 
 MONTHS = {
     "en": "January February March April May June July August September October November December",
@@ -222,9 +227,18 @@ def slug(text):
     return re.sub(r"[^\w]+", "-", s).strip("-")
 
 
+APP_REPO = ROOT.parent / "play-forward-ios"
+COPY_DIR = "docs/store"
+
+
 def read_copy(source, page, suffix):
-    path = source / f"website-{page}{suffix}.md"
-    raw = path.read_text(encoding="utf-8")
+    """source is a folder on disk, or ("git", ref) to read from the app repo's history."""
+    name = f"website-{page}{suffix}.md"
+    if isinstance(source, tuple):
+        raw = subprocess.run(["git", "-C", str(APP_REPO), "show", f"{source[1]}:{COPY_DIR}/{name}"],
+                             check=True, capture_output=True, text=True).stdout
+    else:
+        raw = (source / name).read_text(encoding="utf-8")
     # Each translation flags itself in an HTML comment until a native speaker has checked it,
     # worded a little differently per language. Delete that comment once it's reviewed.
     comments = " ".join(re.findall(r"<!--(.*?)-->", raw, flags=re.S)).lower()
@@ -373,11 +387,21 @@ def layout(lang_code, html_lang, prefix, page, title, description, content, conf
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--source", default=str(ROOT.parent / "play-forward-ios" / "docs" / "store"))
+    parser.add_argument("--ref", default="origin/develop", help="app repo branch to read the copy from")
+    parser.add_argument("--source", help="read the copy from this folder instead of git")
     parser.add_argument("--check", action="store_true", help="fail if anything is left to fill in")
     args = parser.parse_args()
 
-    source = Path(args.source)
+    if args.source:
+        source = Path(args.source)
+        print(f"Copy from {source}")
+    else:
+        if args.ref.startswith("origin/"):
+            subprocess.run(["git", "-C", str(APP_REPO), "fetch", "-q", "origin"], check=True)
+        commit = subprocess.run(["git", "-C", str(APP_REPO), "log", "-1", "--format=%h %s", args.ref],
+                                check=True, capture_output=True, text=True).stdout.strip()
+        source = ("git", args.ref)
+        print(f"Copy from {args.ref} ({commit})")
     config = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     left, unreviewed = {}, []
 
